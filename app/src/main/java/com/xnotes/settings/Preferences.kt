@@ -137,6 +137,12 @@ data class Preferences(
     val pdfHeadingBookmarks: Boolean = true,
     /** The View menu's autoscroll speed in tenths of a paper millimetre per second; autoscroll itself always starts off. */
     val autoScrollSpeed: Int = AUTOSCROLL_DEFAULT,
+    /** LifeOS Cloud/Local base URL for Mindmap Wiki Bridge. */
+    val lifeOsApiUrl: String = com.xnotes.platform.LifeOsClient.DEFAULT_URL,
+    /** Personal LIFEOS_API_KEY sent via X-LifeOS-Key header. */
+    val lifeOsApiKey: String = "",
+    /** Show the floating quick tool palette on S Pen hover double-click. */
+    val sPenDoubleClickPalette: Boolean = true,
 ) {
     /**
      * A new note's page size in document pixels. A named size is laid out under
@@ -233,6 +239,9 @@ data class Preferences(
         .put("show_extensions", showExtensions)
         .put("pdf_heading_bookmarks", pdfHeadingBookmarks)
         .put("autoscroll_speed", autoScrollSpeed)
+        .put("lifeos_api_url", lifeOsApiUrl)
+        .put("lifeos_api_key", lifeOsApiKey)
+        .put("spen_double_click_palette", sPenDoubleClickPalette)
 
     companion object {
         /** The accent a two-tone setting saved without a seed of its own has always loaded as. */
@@ -381,6 +390,11 @@ data class Preferences(
                 showExtensions = o.optBoolean("show_extensions", false),
                 pdfHeadingBookmarks = o.optBoolean("pdf_heading_bookmarks", true),
                 autoScrollSpeed = o.optInt("autoscroll_speed", AUTOSCROLL_DEFAULT).coerceIn(AUTOSCROLL_MIN, AUTOSCROLL_MAX),
+                lifeOsApiUrl = o.optString("lifeos_api_url", com.xnotes.platform.LifeOsClient.DEFAULT_URL)
+                    .trim()
+                    .ifEmpty { com.xnotes.platform.LifeOsClient.DEFAULT_URL },
+                lifeOsApiKey = o.optString("lifeos_api_key", "").trim(),
+                sPenDoubleClickPalette = o.optBoolean("spen_double_click_palette", true),
             )
         }
     }

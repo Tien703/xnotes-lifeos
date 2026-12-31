@@ -1017,6 +1017,46 @@ private fun syncGroups(s: PrefsState): List<PrefGroup> {
             ),
             caption = stringResource(R.string.pref_status),
         ),
+        PrefGroup(
+            listOf(
+                PrefItem("LifeOS API URL") {
+                    Column(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PrefLabel("LifeOS API URL", "Endpoint LifeOS để gửi mindmap và mở tab Study & Wiki")
+                        PrefTextInput(
+                            value = p.lifeOsApiUrl,
+                            onChange = { s.update(p.copy(lifeOsApiUrl = it.trim())) },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = com.xnotes.platform.LifeOsClient.DEFAULT_URL,
+                        )
+                    }
+                },
+                PrefItem("LifeOS API Key") {
+                    Column(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PrefLabel("LIFEOS_API_KEY", "Mã bí mật cá nhân (X-LifeOS-Key) lấy từ .env.local")
+                        PrefTextInput(
+                            value = p.lifeOsApiKey,
+                            onChange = { s.update(p.copy(lifeOsApiKey = it.trim())) },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = "lifeos_...",
+                        )
+                    }
+                },
+                switchItem(
+                    "Bảng công cụ nổi khi bấm 2 lần nút S Pen",
+                    p.sPenDoubleClickPalette,
+                    "Đưa đầu S Pen gần màn hình (hover) rồi bấm nhanh nút hông 2 lần để mở bảng công cụ nổi",
+                ) {
+                    s.update(p.copy(sPenDoubleClickPalette = it))
+                },
+            ),
+            caption = "LifeOS AI & S Pen",
+        ),
     )
 }
 

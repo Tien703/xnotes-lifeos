@@ -168,6 +168,9 @@ class EditorActivity : ComponentActivity() {
     private var pendingImport by mutableStateOf<Uri?>(null)
     // Whether the editor has composed; the first frame, and with it the system splash, waits for it.
     private var launched = false
+    private val sPenDoubleClick = com.xnotes.canvas.StylusHoverDoubleClick()
+    private var sPenPalettePos by mutableStateOf<Pair<Float, Float>?>(null)
+    private var lifeOsSheetOpen by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -229,6 +232,10 @@ class EditorActivity : ComponentActivity() {
                                 onToggleFullscreen = ed::toggleFullscreen,
                                 importUri = pendingImport,
                                 onImportConsumed = { pendingImport = null },
+                                sPenPalettePos = sPenPalettePos,
+                                onDismissSPenPalette = { sPenPalettePos = null },
+                                lifeOsSheetOpen = lifeOsSheetOpen,
+                                onSetLifeOsSheetOpen = { lifeOsSheetOpen = it },
                             )
                             SideEffect { launched = true }
                         }
@@ -273,6 +280,7 @@ class EditorActivity : ComponentActivity() {
     // here, the last point they are intact, and dispatch normally. A no-op on every other device.
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         StylusButtonLatch.clicks.onTouch(ev) // a side-button press with the pen tip down is a hold, never a click
+        sPenDoubleClick.onTouch(ev)
         val standard = standardPenAction(ev.actionMasked)
         if (standard < 0 || ev.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) {
             return eyedropperTouch.dispatch(ev, superTouch)
@@ -284,6 +292,21 @@ class EditorActivity : ComponentActivity() {
         } finally {
             rewritten.recycle()
         }
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        val ed = editor
+        if (ed != null &&
+            (ed.noteOpen || ed.secondary?.noteOpen == true) &&
+            ed.preferences.sPenDoubleClickPalette &&
+            !lifeOsSheetOpen &&
+            !ed.tray.preferencesOpen
+        ) {
+            sPenDoubleClick.onGenericMotion(ev) { x, y ->
+                sPenPalettePos = x to y
+            }
+        }
+        return super.dispatchGenericMotionEvent(ev)
     }
 
     // A file arriving while we're already running: singleTask reuses this instance via onNewIntent.
@@ -386,8 +409,13 @@ private fun EditorScreen(
     onToggleFullscreen: () -> Unit,
     importUri: Uri? = null,
     onImportConsumed: () -> Unit = {},
+    sPenPalettePos: Pair<Float, Float>? = null,
+    onDismissSPenPalette: () -> Unit = {},
+    lifeOsSheetOpen: Boolean = false,
+    onSetLifeOsSheetOpen: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
+    var lifeOsQueuedCount by remember { mutableStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
     // The LaTeX renderer resolves its fonts through the composition, so this is the
     // only place it can be built; the flow reaches it through MathRendering after.
@@ -1206,6 +1234,22 @@ private fun EditorScreen(
                     runCatching { launchShare(file, file.nameWithoutExtension, "image/png") }
                         .onFailure { editor.message = context.getString(R.string.err_share_image) }
                 },
+                onSendToAi = { pane, file ->
+                    val apiUrl = editor.preferences.lifeOsApiUrl
+                    val apiKey = editor.preferences.lifeOsApiKey
+                    val docTitle = pane.title
+                    scope.launch {
+                        val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.xnotes.platform.LifeOsClient.enqueueCapture(apiUrl, apiKey, file, docTitle)
+                        }
+                        if (res.ok) {
+                            lifeOsQueuedCount = res.queuedCount
+                            pane.say("Đã xếp hàng LifeOS (${res.queuedCount})")
+                        } else {
+                            pane.say("LifeOS lỗi: ${res.error ?: "không rõ"}")
+                        }
+                    }
+                },
                 onOpenFile = { _, uri -> openTreeFile(uri) },
                 onAddStickers = { addStickersLauncher.launch(arrayOf("image/*")) },
                 onInsertAudio = { pane ->
@@ -1271,6 +1315,14 @@ private fun EditorScreen(
                     window.keepScreenOn = keepAwake
                     onDispose { window.keepScreenOn = false }
                 }
+                LaunchedEffect(editor.prefsVersion) {
+                    val apiUrl = editor.preferences.lifeOsApiUrl
+                    val apiKey = editor.preferences.lifeOsApiKey
+                    val count = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.xnotes.platform.LifeOsClient.fetchQueuedCount(apiUrl, apiKey)
+                    }
+                    if (count != null) lifeOsQueuedCount = count
+                }
                 Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
                         if (com.xnotes.ui.stripShown(tabs, editor.tray)) com.xnotes.ui.TabBar(editor, tabBar, onClose = ::closeTabs)
@@ -1281,6 +1333,36 @@ private fun EditorScreen(
                         }
                     }
                     if (com.xnotes.ui.stripShown(tabs, editor.tray)) com.xnotes.ui.TabDragLayer(editor, tabBar)
+                    if (!lifeOsSheetOpen && !editor.tray.preferencesOpen) {
+                        com.xnotes.ui.LifeOsFloatingButton(
+                            queuedCount = lifeOsQueuedCount,
+                            onClick = { onSetLifeOsSheetOpen(true) },
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 16.dp, bottom = 56.dp),
+                        )
+                    }
+                    sPenPalettePos?.let { (ax, ay) ->
+                        com.xnotes.ui.SPenQuickPalette(
+                            editor = editor.active,
+                            anchorX = ax,
+                            anchorY = ay,
+                            queuedCount = lifeOsQueuedCount,
+                            onDismiss = onDismissSPenPalette,
+                            onOpenLifeOs = { onSetLifeOsSheetOpen(true) },
+                        )
+                    }
+                    if (lifeOsSheetOpen) {
+                        com.xnotes.ui.LifeOsWebViewOverlay(
+                            apiUrl = editor.preferences.lifeOsApiUrl,
+                            apiKey = editor.preferences.lifeOsApiKey,
+                            onClose = { onSetLifeOsSheetOpen(false) },
+                            onOpenSettings = {
+                                backstageView = com.xnotes.ui.BackstageView.PREFERENCES
+                                goHome()
+                            },
+                        )
+                    }
                     if (editor.tray.preferencesOpen) {
                         com.xnotes.ui.PreferencesSheet(
                             editor,
@@ -1541,6 +1623,8 @@ private class PaneActions(
     val onShareAudio: (Editor, com.xnotes.core.model.AudioItem) -> Unit,
     /** Hand a PNG the pane rendered (a selection or a capture) to the share sheet. */
     val onShareImage: (java.io.File) -> Unit,
+    /** Send a rendered selection/capture PNG in the background to the LifeOS study queue. */
+    val onSendToAi: (Editor, java.io.File) -> Unit,
     /** Open a stored note in [Editor]'s pane, as a tap on it in the explorer would. */
     val onOpenFile: (Editor, String) -> Unit,
     val onImportTemplate: () -> Unit,
@@ -1836,6 +1920,7 @@ private fun EditorPane(
                             onSaveAudio = { actions.onSaveAudio(editor, it) },
                             onShareAudio = { actions.onShareAudio(editor, it) },
                             onShareImage = actions.onShareImage,
+                            onSendToAi = { file -> actions.onSendToAi(editor, file) },
                         )
                         com.xnotes.ui.CropOverlay(canvas)
                         com.xnotes.ui.TextStyleBar(canvas)
@@ -1902,9 +1987,14 @@ private fun EditorPane(
                                 onSaveAudio = { actions.onSaveAudio(editor, it) },
                                 onShareAudio = { actions.onShareAudio(editor, it) },
                                 onShareImage = actions.onShareImage,
+                                onSendToAi = { file -> actions.onSendToAi(editor, file) },
                             )
                             com.xnotes.ui.CropOverlay(editor)
-                            com.xnotes.ui.ScreenshotMenu(editor, onShare = actions.onShareImage)
+                            com.xnotes.ui.ScreenshotMenu(
+                                editor,
+                                onShare = actions.onShareImage,
+                                onSendToAi = { file -> actions.onSendToAi(editor, file) },
+                            )
                             com.xnotes.ui.TextStyleBar(editor)
                             com.xnotes.ui.LongPressMenu(editor, onInsertImageAt = { c -> actions.onInsertImage(editor, c) })
                             com.xnotes.ui.FlowEditMenu(editor)

@@ -191,6 +191,7 @@ fun SelectionMenu(
     onSaveAudio: ((com.xnotes.core.model.AudioItem) -> Unit)? = null,
     onShareAudio: ((com.xnotes.core.model.AudioItem) -> Unit)? = null,
     onShareImage: ((java.io.File) -> Unit)? = null,
+    onSendToAi: ((java.io.File) -> Unit)? = null,
 ) {
     val rect = host.selectionMenuRect ?: return
     val palette = LocalPalette.current
@@ -205,7 +206,7 @@ fun SelectionMenu(
     val crops = host.canCropSelection()
     val textBox = host.selectedTextBox()
     val barHeightPx = with(density) { 48.dp.toPx() }
-    val barWidthPx = with(density) { ((6 + (if (audio != null) 1 else 0) + (if (crops) 1 else 0) + (if (textBox != null) 2 else 0)) * 46 + 8).dp.toPx() }
+    val barWidthPx = with(density) { ((6 + (if (audio != null) 1 else 0) + (if (crops) 1 else 0) + (if (textBox != null) 2 else 0) + (if (onSendToAi != null) 1 else 0)) * 46 + 8).dp.toPx() }
     val gap = with(density) { 10.dp.toPx() }
     val centerX = ((rect.left + rect.right) / 2.0).toFloat()
     val xPx = (centerX - barWidthPx / 2f).coerceAtLeast(with(density) { 8.dp.toPx() })
@@ -253,6 +254,12 @@ fun SelectionMenu(
                 }
             }
             ActionIcon(XnotesIcons.duplicate, stringResource(R.string.duplicate)) { host.duplicateSelection() }
+            onSendToAi?.let { send ->
+                ActionIcon(XnotesIcons.magicWand, "Send to AI") {
+                    host.selectionImageForShare()?.let(send)
+                    host.dismissSelectionMenu()
+                }
+            }
             Box {
                 ActionIcon(XnotesIcons.more, stringResource(R.string.more)) { overflowOpen = true }
                 DropdownMenu(
@@ -512,13 +519,17 @@ private fun MatchDot(outline: Rgba, selected: Boolean, onClick: () -> Unit) {
  * as an image, place a copy of it beside the capture, or share it.
  */
 @Composable
-fun ScreenshotMenu(editor: Editor, onShare: (java.io.File) -> Unit) {
+fun ScreenshotMenu(
+    editor: Editor,
+    onShare: (java.io.File) -> Unit,
+    onSendToAi: ((java.io.File) -> Unit)? = null,
+) {
     val rect = editor.screenshotMenu ?: return
     val palette = LocalPalette.current
     val density = LocalDensity.current
 
     val barHeightPx = with(density) { 44.dp.toPx() }
-    val barWidthPx = with(density) { 270.dp.toPx() }
+    val barWidthPx = with(density) { (if (onSendToAi != null) 316.dp else 270.dp).toPx() }
     val gap = with(density) { 10.dp.toPx() }
     val centerX = ((rect.left + rect.right) / 2.0).toFloat()
     val xPx = (centerX - barWidthPx / 2f).coerceAtLeast(with(density) { 8.dp.toPx() })
@@ -554,6 +565,11 @@ fun ScreenshotMenu(editor: Editor, onShare: (java.io.File) -> Unit) {
         Box(Modifier.width(1.dp).height(24.dp).background(palette.border.toComposeColor()))
         ActionIcon(XnotesIcons.duplicate, stringResource(R.string.duplicate)) { editor.duplicateScreenshot() }
         ActionIcon(XnotesIcons.share, stringResource(R.string.share)) { editor.screenshotImageForShare()?.let(onShare) }
+        onSendToAi?.let { send ->
+            ActionIcon(XnotesIcons.magicWand, "Send to AI") {
+                editor.screenshotImageForShare()?.let(send)
+            }
+        }
     }
 }
 
