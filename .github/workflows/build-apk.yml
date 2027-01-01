@@ -1,4 +1,4 @@
-name: Build xnotes-lifeos Debug APK
+name: Build xnotes-lifeos Release APK
 
 on:
   push:
@@ -33,15 +33,15 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Build Release APK
+        run: ./gradlew assembleRelease --no-daemon
 
       - name: Prepare APK artifact
-        run: cp app/build/outputs/apk/debug/app-debug.apk xnotes-lifeos-debug.apk
+        run: cp app/build/outputs/apk/release/app-release.apk xnotes-lifeos-release.apk
 
-      - name: Upload xnotes-lifeos-debug.apk
+      - name: Upload xnotes-lifeos-release.apk
         uses: actions/upload-artifact@v4
         with:
-          name: xnotes-lifeos-debug-apk
-          path: xnotes-lifeos-debug.apk
+          name: xnotes-lifeos-release-apk
+          path: xnotes-lifeos-release.apk
           retention-days: 90

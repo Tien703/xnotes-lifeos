@@ -75,7 +75,13 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+            applicationIdSuffix = ".lifeos"
+            versionNameSuffix = "-lifeos"
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             // R8 shrinks/optimises release builds (see proguard-rules.pro for the few keeps). R8
             // output is reproducible (pinned AGP fixes the R8 version + mapping); the one
             // non-reproducible artefact, the baseline profile, is dropped below (see ArtProfile).
